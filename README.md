@@ -13,8 +13,8 @@ the whole signer set, so the classical half can't be stripped off.
 - **Spec:** [SPEC.md](SPEC.md) (draft 0.1). The same text is `MANDATE.md` in
   [Invoice Leash](https://github.com/eltociear/invoice-leash) and
   [Leash ID](https://github.com/eltociear/leash-id), the two running systems it was written from.
-- **Conformance vectors:** [vectors/pqam-0.1.json](vectors/pqam-0.1.json), with 26 signature cases
-  (including Q-Day forgeries, hybrid stripping, cross-type replays and malformed objects), 26 policy
+- **Conformance vectors:** [vectors/pqam-0.1.json](vectors/pqam-0.1.json), with 28 signature cases
+  (including Q-Day forgeries, hybrid stripping, cross-type replays, non-canonical base64url and malformed objects), 26 policy
   cases (limits, windows, holds, scope, revocation, and the order of checks), and 10 admission cases.
   Admission is the policy verdict, kept apart from verification: a genuine classical-only mandate
   *verifies*, and is refused after a transition date, checked against a trusted time. Every key comes from
@@ -79,7 +79,7 @@ revokes. That README also lists what a local run does not show.
   [@noble/curves](https://github.com/paulmillr/noble-curves). pqam adds no cryptography of its own.
 
 ```
-npm test          # 113 tests: vectors, JCS, objects, adapters, QoreChain interop, two-chain evidence, AP2 interop
+npm test          # 115 tests: vectors, JCS, objects, adapters, QoreChain interop, two-chain evidence, AP2 interop
 npm run vectors   # rebuild vectors/pqam-0.1.json (must not change)
 ```
 
