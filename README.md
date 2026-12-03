@@ -84,3 +84,7 @@ npm run vectors   # rebuild vectors/pqam-0.1.json (must not change)
 ```
 
 Apache-2.0
+
+## Credits
+
+- [holistis](https://github.com/holistis) ([pq-receipt-vectors](https://github.com/holistis/pq-receipt-vectors)) mapped its receipt vectors onto pqam and found two bugs: non-canonical base64url signature texts were accepted, and a lone surrogate in a free-text field made the verify functions throw. Both were fixed in 8baf560 (2026-12-04).
