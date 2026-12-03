@@ -103,6 +103,16 @@ export function buildVectors() {
   const invoiceStripped = { ...clone(invoiceHybrid), sig: invoiceHybrid.sig.filter((e) => e.alg !== "ES256K") };
   const invoiceEdited = clone(invoice);
   invoiceEdited.amount = "95000000";
+  // The same signature bytes under a second text: the spare low bits of the last character set.
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const receiptSpareBits = clone(receipt);
+  {
+    const t = receiptSpareBits.sig[0].sig;
+    receiptSpareBits.sig[0].sig = t.slice(0, -1) + B64[B64.indexOf(t.at(-1)) ^ 1];
+  }
+  // Shape-valid but not canonicalisable: a lone surrogate in the free-text reason.
+  const receiptSurrogate = clone(receipt);
+  receiptSurrogate.payment.reason = "late\uD800";
 
   const objects = { M1, M2, revoke, approve, invoice, receipt };
   const kidsOf = (entries) => entries.map((e) => e.kid);
@@ -135,6 +145,8 @@ export function buildVectors() {
     { name: "hybrid invoice, both payee keys", kind: "by", object: invoiceHybrid, keys: ["payee.pq", "payee.classical"], expect: { ok: true } },
     { name: "stripping: classical signature removed, PQ key offered alone", kind: "by", object: invoiceStripped, keys: ["payee.pq"], expect: { ok: false, code: "BadSignature" } },
     { name: "stripping: classical signature removed, both keys expected", kind: "by", object: invoiceStripped, keys: ["payee.pq", "payee.classical"], expect: { ok: false, code: "MissingSignature" } },
+    { name: "receipt signature text with spare bits set (same bytes, non-canonical base64url)", kind: "by", object: receiptSpareBits, keys: ["enforcer.pq"], expect: { ok: false, code: "Malformed" } },
+    { name: "receipt with a lone surrogate in payment.reason", kind: "by", object: receiptSurrogate, keys: ["enforcer.pq"], expect: { ok: false, code: "Malformed" } },
   ];
 
   // ---- policy ----

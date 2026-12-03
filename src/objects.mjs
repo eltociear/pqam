@@ -28,7 +28,11 @@ export const b64u = {
   enc: (b) => Buffer.from(b).toString("base64url"),
   dec: (s) => {
     if (typeof s !== "string" || !/^[A-Za-z0-9_-]*$/.test(s)) throw new PqamError("Malformed", "not base64url");
-    return new Uint8Array(Buffer.from(s, "base64url"));
+    const b = Buffer.from(s, "base64url");
+    // Canonical form only: Node ignores the spare low bits of the last character and a dangling
+    // single character, so two different texts would decode to the same bytes. Round-trip to refuse them.
+    if (b.toString("base64url") !== s) throw new PqamError("Malformed", "not canonical base64url");
+    return new Uint8Array(b);
   },
 };
 
@@ -119,7 +123,7 @@ export function verifyEntries(entries, keys, type, digest) {
     try {
       sig = b64u.dec(e.sig);
     } catch {
-      return fail("Malformed", `signature by ${e.kid} is not base64url`);
+      return fail("Malformed", `signature by ${e.kid} is not canonical base64url`);
     }
     if (!alg(e.alg).verify(sig, msg, b64u.dec(k.pub))) return fail("BadSignature", `${e.alg} signature by ${e.kid} does not verify`);
   }
@@ -210,7 +214,7 @@ function keysProblems(keys, path, out) {
     try {
       pk = b64u.dec(k.pub);
     } catch {
-      return out.push(`${path}[${i}].pub is not base64url`);
+      return out.push(`${path}[${i}].pub is not canonical base64url`);
     }
     if (pk.length !== ALGS[k.alg].sizes.publicKey) out.push(`${path}[${i}].pub is ${pk.length} bytes, ${k.alg} needs ${ALGS[k.alg].sizes.publicKey}`);
     const id = kid(k.alg, pk);
@@ -306,6 +310,15 @@ export function check(o) {
       if (!is(DEC, o.window_used ?? "")) out.push("$.window_used must be a decimal string");
       if (!isInt(o.at)) out.push("$.at must be an integer");
       break;
+  }
+  // A shape-valid object can still fail canonicalisation (a lone surrogate in a free-text field such
+  // as payment.reason). Report it as Malformed here so the verify functions refuse instead of throwing.
+  if (out.length === 0) {
+    try {
+      canonicalize(o);
+    } catch (e) {
+      out.push(e.message);
+    }
   }
   return out;
 }

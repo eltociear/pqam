@@ -9,16 +9,16 @@
   "date": "2026-11-24"
  },
  "summary": {
-  "rows": 62,
-  "verify": 26,
+  "rows": 64,
+  "verify": 28,
   "admission": 10,
   "policy": 26,
   "maps_yes": 8,
-  "maps_partial": 25,
+  "maps_partial": 27,
   "maps_no": 29,
   "run_as_read": 17,
   "run_corrected": 10,
-  "read_only": 9
+  "read_only": 11
  },
  "rows": [
   {
@@ -280,6 +280,26 @@
    "pack_with_issuance_member": "MissingSignature: the required key set is in the signed data, not a relabelable field",
    "aer1_anchor": "n/a",
    "run": "run 1.10.0: corrected from the first reading"
+  },
+  {
+   "set": "verify",
+   "name": "receipt signature text with spare bits set (same bytes, non-canonical base64url)",
+   "pqam": "Malformed",
+   "maps": "partial",
+   "pack_today": "not checked against the pack: whether its decoder refuses spare bits in a signature text was not read or run",
+   "pack_with_issuance_member": "pqam: Malformed (only canonical base64url, so one signature has one text). Reported by holistis/pq-receipt-vectors, 2026-12-03",
+   "aer1_anchor": "n/a",
+   "run": "read only"
+  },
+  {
+   "set": "verify",
+   "name": "receipt with a lone surrogate in payment.reason",
+   "pqam": "Malformed",
+   "maps": "partial",
+   "pack_today": "not checked against the pack: how its canonicaliser treats a lone surrogate in a free-text field was not read or run",
+   "pack_with_issuance_member": "pqam: Malformed, returned instead of a thrown canonicalisation error. Reported by holistis/pq-receipt-vectors, 2026-12-03",
+   "aer1_anchor": "n/a",
+   "run": "read only"
   },
   {
    "set": "admission",

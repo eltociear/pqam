@@ -160,6 +160,10 @@ is held by someone (Leash ID v0.2: `RegisterAgent` → `AcceptLeash`).
   signature made next to a classical one fails if a verifier is offered the PQ key alone. That is
   the "stripping" attack, which IETF draft PQ-R3 warns concatenated hybrids are open to. For
   mandates the issuer's key list is also inside the signed body. Both are in the vectors.
+- **One signature, one text.** Keys and signatures are base64url without padding, in canonical
+  form only: the spare low bits of the last character must be zero. Otherwise one signature would
+  have several valid texts. A shape-valid object that can't be canonicalised (a lone surrogate in
+  a free-text field) is Malformed. A verifier refuses it and doesn't throw.
 - **The algorithm is named, never implied.** Every signature carries `alg`. A verifier that
   doesn't know an `alg` rejects it. It doesn't skip it.
 - **Domain separation.** Each signed message starts with its own tag: `pqam/0.1/mandate`,
@@ -289,7 +293,7 @@ These come from building and attacking the two systems above, not from theory.
 
 1. **Done (0.1.0):** [eltociear/pqam](https://github.com/eltociear/pqam), a JavaScript library with
    TypeScript types. It canonicalises, signs and verifies `pqam/0.1` objects (ML-DSA-44/65/87,
-   Ed25519, ES256K) and evaluates payments. Its conformance vectors are 26 verify cases (stripping
+   Ed25519, ES256K) and evaluates payments. Its conformance vectors are 28 verify cases (stripping
    included), 26 policy cases and 10 admission cases (section 5.1), reproduced byte for byte from seeds. QoreChain's `@qorechain/sdk` verifies its
    ML-DSA-87 signatures.
 2. **Done (0.1.0), compile step only:** the adapters turn a mandate into Leash ID's `PolicyMsg` or
