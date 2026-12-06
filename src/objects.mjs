@@ -20,7 +20,7 @@ import { canonicalize } from "./jcs.mjs";
 import { ALGS, alg } from "./algs.mjs";
 
 export const VERSION = "pqam/0.1";
-export const TYPES = ["mandate", "revoke", "approve", "invoice", "receipt"];
+export const TYPES = ["mandate", "revoke", "approve", "invoice", "receipt", "anchor"];
 export const MAX_MANDATE_SECONDS = 366 * 86400;
 
 // ---------- encoding ----------
@@ -71,6 +71,19 @@ export function hash(obj) {
 
 export function hashHex(obj) {
   return bytesToHex(hash(obj));
+}
+
+/**
+ * Evidence hash: SHA3-256 of JCS of the WHOLE object, signatures and acceptance included. An anchor
+ * covers this, so it dates the signatures (and, for a mandate, the agent's consent), not only the
+ * body. Two signature sets over the same body have different evidence hashes.
+ */
+export function evidenceHash(obj) {
+  return sha3_256(utf8ToBytes(canonicalize(obj)));
+}
+
+export function evidenceHashHex(obj) {
+  return bytesToHex(evidenceHash(obj));
 }
 
 export function signingMessage(type, digest, kids) {
@@ -158,7 +171,8 @@ export function verifyMandate(m, { requireAccept = true } = {}) {
   if (m.accept === undefined) return requireAccept ? fail("NotAccepted", "the agent key has not accepted this mandate", { hash: h, accepted: false, pq_level }) : ok({ hash: h, accepted: false, pq_level });
   const a = verifyEntries(m.accept, m.agent.keys, "accept", digest);
   if (!a.ok) return { ...a, why: `acceptance: ${a.why}`, hash: h, accepted: false, pq_level };
-  return ok({ hash: h, accepted: true, pq_level });
+  // accept_pq_level: how strong the agent's CONSENT evidence is (section 5, "The agent key").
+  return ok({ hash: h, accepted: true, pq_level, accept_pq_level: a.pq_level });
 }
 
 /** Verify an object issued under a mandate by its issuer (revoke, approve). */
@@ -178,8 +192,19 @@ export function verifyBy(obj, keys) {
   const problems = check(body(obj));
   if (problems.length) return fail("Malformed", problems.join("; "));
   const who = obj.type === "invoice" ? "payee" : obj.type === "receipt" ? "enforcer" : null;
-  if (!who) return fail("Malformed", `use verifyMandate/verifyIssued for type ${obj.type}`);
+  if (!who) return fail("Malformed", `use verifyMandate/verifyIssued/verifyAnchor for type ${obj.type}`);
   return verifyEntries(obj.sig, keys, obj.type, hash(obj));
+}
+
+/**
+ * Verify an anchor against the keys it names. Whether that authority is TRUSTED is not decided
+ * here: dateOf() (src/evidence.mjs) compares the key set with the verifier's pinned authorities.
+ */
+export function verifyAnchor(a) {
+  const problems = check(body(a));
+  if (problems.length) return fail("Malformed", problems.join("; "));
+  if (a.type !== "anchor") return fail("Malformed", `type is ${a.type}, not anchor`);
+  return verifyEntries(a.sig, a.authority.keys, "anchor", hash(a));
 }
 
 // ---------- shapes ----------
@@ -245,8 +270,9 @@ export function check(o) {
   const common = ["v", "type"];
   switch (o.type) {
     case "mandate": {
-      shape(o, "$", [...common, "id", "issuer", "agent", "enforcer", "scope", "limits", "not_before", "expires", "revocation"], [], out);
+      shape(o, "$", [...common, "id", "issuer", "agent", "enforcer", "scope", "limits", "not_before", "expires", "revocation"], ["parent"], out);
       if (!isStr(o.id)) out.push("$.id must be a string");
+      if (o.parent !== undefined && !is(HEX32, o.parent)) out.push("$.parent must be the parent mandate's hash (64 lowercase hex)");
       if (shape(o.issuer, "$.issuer", ["id", "keys"], [], out)) {
         if (!isStr(o.issuer.id)) out.push("$.issuer.id must be a string");
         keysProblems(o.issuer.keys, "$.issuer.keys", out);
@@ -308,6 +334,15 @@ export function check(o) {
       if (!is(HEX32, o.mandate ?? "")) out.push("$.mandate must be the mandate hash (64 lowercase hex)");
       paymentProblems(o.payment, "$.payment", out, { receipt: true });
       if (!is(DEC, o.window_used ?? "")) out.push("$.window_used must be a decimal string");
+      if (!isInt(o.at)) out.push("$.at must be an integer");
+      break;
+    case "anchor":
+      shape(o, "$", [...common, "authority", "of", "at"], [], out);
+      if (shape(o.authority, "$.authority", ["id", "keys"], [], out)) {
+        if (!isStr(o.authority.id)) out.push("$.authority.id must be a string");
+        keysProblems(o.authority.keys, "$.authority.keys", out);
+      }
+      if (!is(HEX32, o.of ?? "")) out.push("$.of must be the anchored object's evidence hash (64 lowercase hex)");
       if (!isInt(o.at)) out.push("$.at must be an integer");
       break;
   }

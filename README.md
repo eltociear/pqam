@@ -10,12 +10,14 @@ mandates, revocations, approvals, invoices and receipts with ML-DSA (FIPS 204). 
 transition it signs hybrid, and hybrid means **every** key must verify. Each signature is bound to
 the whole signer set, so the classical half can't be stripped off.
 
-- **Spec:** [SPEC.md](SPEC.md) (draft 0.1). The same text is `MANDATE.md` in
+- **Spec:** [SPEC.md](SPEC.md) (draft 0.2; wire format still `pqam/0.1`). The same text is `MANDATE.md` in
   [Invoice Leash](https://github.com/eltociear/invoice-leash) and
   [Leash ID](https://github.com/eltociear/leash-id), the two running systems it was written from.
 - **Conformance vectors:** [vectors/pqam-0.1.json](vectors/pqam-0.1.json), with 28 signature cases
   (including Q-Day forgeries, hybrid stripping, cross-type replays, non-canonical base64url and malformed objects), 26 policy
-  cases (limits, windows, holds, scope, revocation, and the order of checks), and 10 admission cases.
+  cases (limits, windows, holds, scope, revocation, and the order of checks), 10 admission cases,
+  10 dating cases (an object's time is its earliest valid PQ anchor, never a time it claims) and 13
+  delegation-chain cases (a hop can't be removed, reordered, transplanted or widened).
   Admission is the policy verdict, kept apart from verification: a genuine classical-only mandate
   *verifies*, and is refused after a transition date, checked against a trusted time. Every key comes from
   a published seed and every signature is deterministic, so the file is rebuilt byte for byte
@@ -73,13 +75,13 @@ revokes. That README also lists what a local run does not show.
 - It **is not** an enforcer. Whoever holds the money (a contract, a chain module, a processor) has
   to enforce the mandate. The agent is assumed to be fooled or stolen, so it never enforces its own
   limits.
-- Draft 0.1, written by one team from two hackathon systems. It has not been reviewed, audited or
-  proposed to any standards body yet. The cryptography is
+- Draft 0.2, written by one team from two hackathon systems. It has had informal review, but has not
+  been audited or proposed to any standards body yet. The cryptography is
   [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum) and
   [@noble/curves](https://github.com/paulmillr/noble-curves). pqam adds no cryptography of its own.
 
 ```
-npm test          # 115 tests: vectors, JCS, objects, adapters, QoreChain interop, two-chain evidence, AP2 interop
+npm test          # 138 tests: vectors, JCS, objects, adapters, QoreChain interop, two-chain evidence, AP2 interop
 npm run vectors   # rebuild vectors/pqam-0.1.json (must not change)
 ```
 

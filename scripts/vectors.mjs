@@ -6,7 +6,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { canonicalize, signerFromSeed, publicKey, sign, accept, hashHex, hash, signingMessage, kid, b64u, ALGS, body as P_body } from "../src/index.mjs";
+import { canonicalize, signerFromSeed, publicKey, sign, accept, hashHex, hash, evidenceHashHex, signingMessage, kid, b64u, ALGS, body as P_body } from "../src/index.mjs";
 
 const SEED_LEN = { "ML-DSA-44": 32, "ML-DSA-65": 32, "ML-DSA-87": 32, Ed25519: 32, ES256K: 48 };
 const seedOf = (label, alg) => shake256(utf8ToBytes(`pqam/0.1 test vector key: ${label}`), { dkLen: SEED_LEN[alg] });
@@ -24,6 +24,10 @@ export function buildVectors() {
   key("attacker.classical", "ES256K");
   key("weak.mldsa44", "ML-DSA-44");
   key("payee.classical", "ES256K");
+  key("anchor.pq", "ML-DSA-87");
+  key("anchor.classical", "ES256K");
+  key("subagent", "Ed25519");
+  key("subagent2", "Ed25519");
   const pub = (n) => publicKey(K[n]);
 
   const T = 1797000000; // "now" for policy vectors (2026-12-12T13:20:00Z)
@@ -119,7 +123,7 @@ export function buildVectors() {
   const describe = (o) => ({ object: o, canonical: canonicalize(P_body(o)), hash: hashHex(o), signers: kidsOf(o.sig), message: bytesToHex(signingMessage(o.type, hash(o), kidsOf(o.sig))) });
 
   const verify = [
-    { name: "M1 is valid (hybrid issuer, accepted)", kind: "mandate", object: M1, expect: { ok: true, accepted: true, pq_level: 5 } },
+    { name: "M1 is valid (hybrid issuer, accepted)", kind: "mandate", object: M1, expect: { ok: true, accepted: true, pq_level: 5, accept_pq_level: 0 } },
     { name: "M2 is valid", kind: "mandate", object: M2, expect: { ok: true, accepted: true } },
     { name: "edited limit after signing", kind: "mandate", object: tampered, expect: { ok: false, code: "BadSignature" } },
     { name: "PQ signature removed (classical half only)", kind: "mandate", object: noPq, expect: { ok: false, code: "MissingSignature" } },
@@ -207,14 +211,87 @@ export function buildVectors() {
     ["Q-Day forgery: fails verification, policy never reached", "Q-Day forgery: real classical signature + attacker's ML-DSA under the issuer's kid", P, { at: TRANS - 1, source: "anchor" }, false, "not-reached", undefined],
   ].map(([name, verify, policy, time, admitted, verdict, reason]) => ({ name, verify, policy, ...(time ? { time } : {}), expect: { admitted, verdict, ...(reason ? { reason } : {}) } }));
 
+  // ---- dating: the earliest valid anchor from a pinned PQ time authority (section 5.2) ----
+  const DAY_S = 86400;
+  const anchorBy = (names, of, at) => sign({ v: "pqam/0.1", type: "anchor", authority: { id: `tsa:${names.join("+")}`, keys: names.map(pub) }, of, at }, names.map((n) => K[n]));
+  const evC = evidenceHashHex(classicalOnly);
+  const anchors = {
+    early: anchorBy(["anchor.pq"], evC, TRANS - 30 * DAY_S),
+    late: anchorBy(["anchor.pq"], evC, TRANS + DAY_S),
+    unpinned: anchorBy(["attacker.pq"], evC, TRANS - 400 * DAY_S),
+    classical: anchorBy(["anchor.classical"], evC, TRANS - 400 * DAY_S),
+    bodyOnly: anchorBy(["anchor.pq"], hashHex(classicalOnly), TRANS - 400 * DAY_S),
+    otherObject: anchorBy(["anchor.pq"], evidenceHashHex(M1), TRANS - 400 * DAY_S),
+  };
+  anchors.edited = { ...clone(anchors.early), at: TRANS - 400 * DAY_S };
+  const { accept: _dropped, ...unacceptedClassical } = clone(classicalOnly);
+  const AUTH = [["anchor.pq"], ["anchor.classical"]];
+  const dating = [
+    ["anchored before the date by a pinned PQ authority: dated, warned", "classicalOnly", ["early"], { dated: true, at: TRANS - 30 * DAY_S, admitted: true, verdict: "admitted-with-warning", reason: "NoPqIssuance" }],
+    ["backdated: claims not_before years earlier, but the earliest anchor is after the date: refused", "classicalOnly", ["late"], { dated: true, at: TRANS + DAY_S, admitted: false, verdict: "refused", reason: "NoPqIssuance" }],
+    ["the earliest valid anchor wins, whatever the order", "classicalOnly", ["late", "early"], { dated: true, at: TRANS - 30 * DAY_S, admitted: true, verdict: "admitted-with-warning", reason: "NoPqIssuance" }],
+    ["an earlier anchor from an unpinned authority is skipped", "classicalOnly", ["unpinned", "late"], { dated: true, at: TRANS + DAY_S, admitted: false, verdict: "refused", reason: "NoPqIssuance" }],
+    ["an earlier anchor signed only classically is skipped (it could be backdated too)", "classicalOnly", ["classical", "late"], { dated: true, at: TRANS + DAY_S, admitted: false, verdict: "refused", reason: "NoPqIssuance" }],
+    ["an anchor whose time was edited after signing is skipped", "classicalOnly", ["edited", "late"], { dated: true, at: TRANS + DAY_S, admitted: false, verdict: "refused", reason: "NoPqIssuance" }],
+    ["an anchor over the body hash only does not date the signatures", "classicalOnly", ["bodyOnly"], { dated: false, code: "NoAnchor", admitted: false, verdict: "refused", reason: "UntrustedTime" }],
+    ["an anchor over another object does not date this one", "classicalOnly", ["otherObject"], { dated: false, code: "NoAnchor", admitted: false, verdict: "refused", reason: "UntrustedTime" }],
+    ["the anchor covers the agent's consent: strip accept and it no longer applies", "unacceptedClassical", ["early"], { dated: false, code: "NoAnchor", admitted: false, verdict: "not-reached" }],
+    ["no anchors at all", "classicalOnly", [], { dated: false, code: "NoAnchor", admitted: false, verdict: "refused", reason: "UntrustedTime" }],
+  ].map(([name, object, use, expect]) => ({ name, object, anchors: use, authorities: AUTH, policy: P, expect }));
+
+  // ---- delegation chains (section 4.3) ----
+  const C1u = {
+    v: "pqam/0.1", type: "mandate", id: "vector-c1", parent: h1,
+    issuer: { id: "agent:vector-m1", keys: [pub("agent.cosmos")] },
+    agent: { keys: [pub("subagent")] },
+    enforcer: M1u.enforcer,
+    scope: { assets: M1u.scope.assets, payees: M1u.scope.payees, invoice: "none" },
+    limits: { per_payment: "40000000", window: { seconds: 86400, max: "100000000", kind: "rolling" }, approve_above: "20000000", max_pending: 10, pending_ttl: 86400 },
+    not_before: 1795100000, expires: 1797000000,
+    revocation: M1u.revocation,
+  };
+  const C1 = accept(sign(C1u, [K["agent.cosmos"]]), [K["subagent"]]);
+  const G1u = { ...clone(C1u), id: "vector-g1", parent: hashHex(C1), issuer: { id: "agent:vector-c1", keys: [pub("subagent")] }, agent: { keys: [pub("subagent2")] }, limits: { ...C1u.limits, per_payment: "10000000", window: { ...C1u.limits.window, max: "30000000" }, approve_above: "5000000" } };
+  const G1 = accept(sign(G1u, [K["subagent"]]), [K["subagent2"]]);
+  const resign = (u, issuerName, agentName) => accept(sign(u, [K[issuerName]]), [K[agentName]]);
+  const chainObjects = {
+    M1, M2, C1, G1,
+    C1_widens: resign({ ...clone(C1u), limits: { ...C1u.limits, per_payment: "200000000" } }, "agent.cosmos", "subagent"),
+    C1_by_stranger: resign({ ...clone(C1u), issuer: { id: "agent:vector-m1", keys: [pub("attacker.classical")] } }, "attacker.classical", "subagent"),
+    C1_lists_rule_payee: resign({ ...clone(C1u), scope: { ...C1u.scope, payees: [...C1u.scope.payees, VERIFIED] } }, "agent.cosmos", "subagent"),
+    C1_drops_rule: resign({ ...clone(C1u), scope: { assets: C1u.scope.assets, payee_rule: "did-verified:kyc>=1", invoice: "none" } }, "agent.cosmos", "subagent"),
+    C1_outlives: resign({ ...clone(C1u), expires: 1797600001, not_before: 1795100000 }, "agent.cosmos", "subagent"),
+    C1_no_parent: resign((({ parent, ...rest }) => rest)(clone(C1u)), "agent.cosmos", "subagent"),
+    C1_parent_edited: { ...clone(C1), parent: hashHex(M2) },
+  };
+  const chains = [
+    ["root and one hop", ["M1", "C1"], { ok: true }],
+    ["root and two hops", ["M1", "C1", "G1"], { ok: true }],
+    ["a hop on its own: the root names a parent", ["C1"], { ok: false, code: "BrokenChain", at: 0 }],
+    ["middle hop removed", ["M1", "G1"], { ok: false, code: "BrokenChain", at: 1 }],
+    ["hops reordered", ["C1", "M1"], { ok: false, code: "BrokenChain", at: 0 }],
+    ["hop transplanted under another mandate", ["M2", "C1"], { ok: false, code: "BrokenChain", at: 1 }],
+    ["parent field edited after signing", ["M2", "C1_parent_edited"], { ok: false, code: "BadSignature", at: 1 }],
+    ["child with no parent field", ["M1", "C1_no_parent"], { ok: false, code: "BrokenChain", at: 1 }],
+    ["child issued by a key that is not the parent's agent", ["M1", "C1_by_stranger"], { ok: false, code: "NotDelegated", at: 1 }],
+    ["child raises per_payment", ["M1", "C1_widens"], { ok: false, code: "Widens", at: 1 }],
+    ["child lists a payee the parent admits only by rule", ["M1", "C1_lists_rule_payee"], { ok: false, code: "Widens", at: 1 }],
+    ["child loosens payee_rule (kyc>=2 to kyc>=1)", ["M1", "C1_drops_rule"], { ok: false, code: "Widens", at: 1 }],
+    ["child expires after its parent", ["M1", "C1_outlives"], { ok: false, code: "Widens", at: 1 }],
+  ].map(([name, chain, expect]) => ({ name, chain, expect }));
+
   return {
     v: "pqam/0.1",
     about: "Conformance vectors for pqam/0.1. Keys: seed = SHAKE256('pqam/0.1 test vector key: ' + name), 32 bytes (48 for ES256K). ML-DSA is FIPS 204 pure, empty context, deterministic (rnd = 0). Each object lists `signers` (the kids its signing message binds). ctx.verified_payees stands in for an on-chain payee_rule lookup.",
     keys: Object.fromEntries(Object.entries(K).map(([n, k]) => [n, { alg: k.alg, seed: bytesToHex(k.seed), pub: b64u.enc(k.publicKey), kid: kid(k.alg, k.publicKey) }])),
-    objects: { M1: describe(M1), M1_accept: { signers: kidsOf(M1.accept), message: bytesToHex(signingMessage("accept", hash(M1), kidsOf(M1.accept))) }, M2: describe(M2), revoke: describe(revoke), approve: describe(approve), invoice: describe(invoice), receipt: describe(receipt) },
+    objects: { anchor: describe(anchors.early), C1: describe(C1), M1: describe(M1), M1_accept: { signers: kidsOf(M1.accept), message: bytesToHex(signingMessage("accept", hash(M1), kidsOf(M1.accept))) }, M2: describe(M2), revoke: describe(revoke), approve: describe(approve), invoice: describe(invoice), receipt: describe(receipt) },
     verify,
     policy,
     admission,
+    dating_objects: { classicalOnly, unacceptedClassical, anchors },
+    dating,
+    chain_objects: chainObjects,
+    chains,
   };
 }
 
@@ -226,5 +303,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   mkdirSync(new URL("../vectors/", import.meta.url), { recursive: true });
   const v = buildVectors();
   writeFileSync(new URL("../vectors/pqam-0.1.json", import.meta.url), serialise(v));
-  console.log(`vectors/pqam-0.1.json: ${Object.keys(v.keys).length} keys, ${v.verify.length} verify, ${v.policy.length} policy, ${v.admission.length} admission vectors`);
+  console.log(`vectors/pqam-0.1.json: ${Object.keys(v.keys).length} keys, ${v.verify.length} verify, ${v.policy.length} policy, ${v.admission.length} admission, ${v.dating.length} dating, ${v.chains.length} chain vectors`);
 }

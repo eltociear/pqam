@@ -28,6 +28,7 @@ for (const t of V.verify) {
     if (!t.expect.ok) assert.equal(r.code, t.expect.code, r.why);
     if (t.expect.accepted !== undefined) assert.equal(r.accepted, t.expect.accepted);
     if (t.expect.pq_level !== undefined) assert.equal(r.pq_level, t.expect.pq_level);
+    if (t.expect.accept_pq_level !== undefined) assert.equal(r.accept_pq_level, t.expect.accept_pq_level);
   });
 }
 
@@ -50,5 +51,30 @@ for (const t of V.admission) {
     assert.equal(r.policy.verdict, t.expect.verdict);
     assert.equal(r.policy.reason, t.expect.reason);
     assert.equal(r.verification.ok, base.expect.ok, "the verification layer is reported unchanged");
+  });
+}
+
+for (const t of V.dating) {
+  test(`dating: ${t.name}`, () => {
+    const obj = V.dating_objects[t.object];
+    const d = P.dateOf(obj, t.anchors.map((n) => V.dating_objects.anchors[n]), { authorities: t.authorities.map(keysOf) });
+    assert.equal(d.ok, t.expect.dated, JSON.stringify(d.considered));
+    if (t.expect.dated) assert.equal(d.time.at, t.expect.at);
+    else assert.equal(d.code, t.expect.code);
+    const r = P.admit(P.verifyMandate(obj), { policy: t.policy, time: d.ok ? d.time : undefined });
+    assert.equal(r.admitted, t.expect.admitted);
+    assert.equal(r.policy.verdict, t.expect.verdict);
+    assert.equal(r.policy.reason, t.expect.reason);
+  });
+}
+
+for (const t of V.chains) {
+  test(`chain: ${t.name}`, () => {
+    const r = P.verifyChain(t.chain.map((n) => V.chain_objects[n]));
+    assert.equal(r.ok, t.expect.ok, r.why);
+    if (!t.expect.ok) {
+      assert.equal(r.code, t.expect.code, r.why);
+      assert.equal(r.at, t.expect.at, r.why);
+    }
   });
 }

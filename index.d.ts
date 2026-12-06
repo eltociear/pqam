@@ -10,6 +10,8 @@ export type Decimal = string;
 
 export interface Mandate {
   v: "pqam/0.1"; type: "mandate"; id: string;
+  /** Sub-mandates only: the parent mandate's hash (section 4.3). */
+  parent?: string;
   issuer: { id: string; keys: PublicKey[] };
   agent: { keys: PublicKey[] };
   enforcer: Caip10;
@@ -28,11 +30,13 @@ export interface Receipt {
   payment: Payment & { status: "paid" | "pending" | "refused" | "unknown"; reason?: string; tx?: string };
   window_used: Decimal; at: number; sig?: SigEntry[];
 }
-export type PqamObject = Mandate | Revoke | Approve | Invoice | Receipt;
+/** "authority saw evidence hash `of` at time `at`" (section 5.2). */
+export interface Anchor { v: "pqam/0.1"; type: "anchor"; authority: { id: string; keys: PublicKey[] }; of: string; at: number; sig?: SigEntry[] }
+export type PqamObject = Mandate | Revoke | Approve | Invoice | Receipt | Anchor;
 
 export type VerifyCode = "Malformed" | "UnknownAlgorithm" | "MissingSignature" | "BadSignature" | "UnexpectedSigner" | "NotAccepted" | "WrongMandate";
 /** Cryptographic verification only. pq_level = highest ML-DSA category among the verified keys (0 = none). */
-export type VerifyResult = { ok: true; hash?: string; accepted?: boolean; pq_level: number } | { ok: false; code: VerifyCode; why: string; hash?: string; accepted?: boolean; pq_level?: number };
+export type VerifyResult = { ok: true; hash?: string; accepted?: boolean; pq_level: number; accept_pq_level?: number } | { ok: false; code: VerifyCode; why: string; hash?: string; accepted?: boolean; pq_level?: number };
 
 export const VERSION: "pqam/0.1";
 export const TYPES: readonly PqamObject["type"][];
@@ -50,6 +54,9 @@ export function signerFromSeed(alg: AlgName, seed: Uint8Array): Signer;
 export function body<T extends PqamObject>(o: T): Omit<T, "sig" | "accept">;
 export function hash(o: PqamObject): Uint8Array;
 export function hashHex(o: PqamObject): string;
+/** SHA3-256 of JCS of the whole object, signatures and acceptance included: what an anchor covers. */
+export function evidenceHash(o: PqamObject): Uint8Array;
+export function evidenceHashHex(o: PqamObject): string;
 export function signingMessage(type: PqamObject["type"] | "accept", digest: Uint8Array, kids: string[]): Uint8Array;
 export function sign<T extends PqamObject>(o: T, signers: Signer[], opts?: { hedged?: boolean }): T & { sig: SigEntry[] };
 export function accept(m: Mandate, agentSigners: Signer[], opts?: { hedged?: boolean }): Mandate & { accept: SigEntry[] };
@@ -57,6 +64,7 @@ export function check(o: unknown): string[];
 export function verifyEntries(entries: SigEntry[], keys: PublicKey[], type: string, digest: Uint8Array): VerifyResult;
 export function verifyMandate(m: Mandate, opts?: { requireAccept?: boolean }): VerifyResult & { hash?: string; accepted?: boolean };
 export function verifyIssued(o: Revoke | Approve, m: Mandate): VerifyResult;
+export function verifyAnchor(a: Anchor): VerifyResult;
 export function verifyBy(o: Invoice | Receipt, keys: PublicKey[]): VerifyResult;
 
 export type Reason = "MalformedRequest" | "NotAccepted" | "Revoked" | "NotYetValid" | "Expired" | "AssetNotInScope" | "PayeeNotInScope" | "CallNotInScope" | "InvoiceRequired" | "ZeroAmount" | "OverPerPayment" | "OverWindow" | "TooManyPending" | "NeedsApproval" | "WithinMandate";
@@ -90,3 +98,16 @@ export function admit(verification: VerifyResult, opts?: { policy?: Partial<Admi
   verification: { ok: boolean; code?: VerifyCode; pq_level?: number };
   policy: { verdict: "admitted" | "admitted-with-warning" | "refused" | "not-reached"; reason?: "NoPqIssuance" | "UntrustedTime"; why?: string; time?: TrustedTime };
 };
+
+/** Date an object by the earliest valid anchor from a pinned PQ time authority (src/evidence.mjs). */
+export type AnchorConsidered = { anchor: string | null; used: boolean; at?: number; why?: string };
+export function dateOf(o: PqamObject, anchors: Anchor[], opts: { authorities: PublicKey[][]; min_pq_level?: number }):
+  | { ok: true; time: TrustedTime & { source: "anchor" }; anchor: string; considered: AnchorConsidered[] }
+  | { ok: false; code: "NoAnchor"; why: string; considered: AnchorConsidered[] };
+
+/** Delegation chains (src/chain.mjs). */
+export const MAX_CHAIN_DEPTH: number;
+export function widens(parent: Mandate, child: Mandate): string[];
+export function verifyChain(chain: Mandate[]):
+  | { ok: true; hashes: string[]; pq_levels: number[] }
+  | { ok: false; code: VerifyCode | "BrokenChain" | "NotDelegated" | "Widens"; why: string; at: number };
