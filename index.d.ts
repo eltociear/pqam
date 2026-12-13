@@ -1,4 +1,4 @@
-// Types for pqam/0.1. The implementation is plain ES modules (src/); these declarations cover the public API.
+// Types for pqam/0.2. The implementation is plain ES modules (src/); these declarations cover the public API.
 
 export type AlgName = "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" | "Ed25519" | "ES256K";
 export interface PublicKey { alg: AlgName; pub: string }
@@ -9,7 +9,7 @@ export type Caip19 = string;
 export type Decimal = string;
 
 export interface Mandate {
-  v: "pqam/0.1"; type: "mandate"; id: string;
+  v: Version; type: "mandate"; id: string;
   /** Sub-mandates only: the parent mandate's hash (section 4.3). */
   parent?: string;
   issuer: { id: string; keys: PublicKey[] };
@@ -22,23 +22,27 @@ export interface Mandate {
   sig?: SigEntry[]; accept?: SigEntry[];
 }
 export interface Payment { payee: Caip10; asset: Caip19; amount: Decimal; invoice?: string }
-export interface Revoke { v: "pqam/0.1"; type: "revoke"; mandate: string; at: number; sig?: SigEntry[] }
-export interface Approve { v: "pqam/0.1"; type: "approve"; mandate: string; payment: Payment; until: number; sig?: SigEntry[] }
-export interface Invoice { v: "pqam/0.1"; type: "invoice"; id: string; payer: Caip10; payee: Caip10; enforcer: Caip10; asset: Caip19; amount: Decimal; due: number; sig?: SigEntry[] }
+export interface Revoke { v: Version; type: "revoke"; mandate: string; at: number; sig?: SigEntry[] }
+export interface Approve { v: Version; type: "approve"; mandate: string; payment: Payment; until: number; sig?: SigEntry[] }
+export interface Invoice { v: Version; type: "invoice"; id: string; payer: Caip10; payee: Caip10; enforcer: Caip10; asset: Caip19; amount: Decimal; due: number; sig?: SigEntry[] }
 export interface Receipt {
-  v: "pqam/0.1"; type: "receipt"; mandate: string;
+  v: Version; type: "receipt"; mandate: string;
   payment: Payment & { status: "paid" | "pending" | "refused" | "unknown"; reason?: string; tx?: string };
   window_used: Decimal; at: number; sig?: SigEntry[];
 }
 /** "authority saw evidence hash `of` at time `at`" (section 5.2). */
-export interface Anchor { v: "pqam/0.1"; type: "anchor"; authority: { id: string; keys: PublicKey[] }; of: string; at: number; sig?: SigEntry[] }
+export interface Anchor { v: "pqam/0.2"; type: "anchor"; authority: { id: string; keys: PublicKey[] }; of: string; at: number; sig?: SigEntry[] }
 export type PqamObject = Mandate | Revoke | Approve | Invoice | Receipt | Anchor;
 
 export type VerifyCode = "Malformed" | "UnknownAlgorithm" | "MissingSignature" | "BadSignature" | "UnexpectedSigner" | "NotAccepted" | "WrongMandate";
 /** Cryptographic verification only. pq_level = highest ML-DSA category among the verified keys (0 = none). */
 export type VerifyResult = { ok: true; hash?: string; accepted?: boolean; pq_level: number; accept_pq_level?: number } | { ok: false; code: VerifyCode; why: string; hash?: string; accepted?: boolean; pq_level?: number };
 
-export const VERSION: "pqam/0.1";
+export const VERSION: "pqam/0.2";
+/** Draft 0.1 objects: read only when a verify call passes { versions: [LEGACY_VERSION] }. */
+export const LEGACY_VERSION: "pqam/0.1";
+export type Version = "pqam/0.2" | "pqam/0.1";
+export interface VersionOpts { versions?: Version[] }
 export const TYPES: readonly PqamObject["type"][];
 export const MAX_MANDATE_SECONDS: number;
 export const MIN_EVIDENCE_LEVEL: number;
@@ -57,15 +61,15 @@ export function hashHex(o: PqamObject): string;
 /** SHA3-256 of JCS of the whole object, signatures and acceptance included: what an anchor covers. */
 export function evidenceHash(o: PqamObject): Uint8Array;
 export function evidenceHashHex(o: PqamObject): string;
-export function signingMessage(type: PqamObject["type"] | "accept", digest: Uint8Array, kids: string[]): Uint8Array;
+export function signingMessage(type: PqamObject["type"] | "accept", digest: Uint8Array, kids: string[], version?: Version): Uint8Array;
 export function sign<T extends PqamObject>(o: T, signers: Signer[], opts?: { hedged?: boolean }): T & { sig: SigEntry[] };
 export function accept(m: Mandate, agentSigners: Signer[], opts?: { hedged?: boolean }): Mandate & { accept: SigEntry[] };
-export function check(o: unknown): string[];
-export function verifyEntries(entries: SigEntry[], keys: PublicKey[], type: string, digest: Uint8Array): VerifyResult;
-export function verifyMandate(m: Mandate, opts?: { requireAccept?: boolean }): VerifyResult & { hash?: string; accepted?: boolean };
-export function verifyIssued(o: Revoke | Approve, m: Mandate): VerifyResult;
+export function check(o: unknown, opts?: VersionOpts): string[];
+export function verifyEntries(entries: SigEntry[], keys: PublicKey[], type: string, digest: Uint8Array, version?: Version): VerifyResult;
+export function verifyMandate(m: Mandate, opts?: { requireAccept?: boolean } & VersionOpts): VerifyResult & { hash?: string; accepted?: boolean };
+export function verifyIssued(o: Revoke | Approve, m: Mandate, opts?: VersionOpts): VerifyResult;
 export function verifyAnchor(a: Anchor): VerifyResult;
-export function verifyBy(o: Invoice | Receipt, keys: PublicKey[]): VerifyResult;
+export function verifyBy(o: Invoice | Receipt, keys: PublicKey[], opts?: VersionOpts): VerifyResult;
 
 export type Reason = "MalformedRequest" | "NotAccepted" | "Revoked" | "NotYetValid" | "Expired" | "AssetNotInScope" | "PayeeNotInScope" | "CallNotInScope" | "InvoiceRequired" | "ZeroAmount" | "OverPerPayment" | "OverWindow" | "TooManyPending" | "NeedsApproval" | "WithinMandate";
 export function evaluate(

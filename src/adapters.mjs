@@ -1,4 +1,4 @@
-// Compile a verified pqam/0.1 mandate into the native configuration of an enforcer.
+// Compile a verified pqam/0.2 mandate into the native configuration of an enforcer.
 //
 // Rule (spec 4.1): a mandate that asks for something the enforcer cannot enforce is rejected at
 // install time. Each adapter returns { ok: true, config } or { ok: false, problems: [...] }.

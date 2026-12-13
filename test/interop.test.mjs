@@ -9,7 +9,7 @@ let sdk;
 try {
   sdk = await import("@qorechain/sdk");
 } catch {}
-const V = JSON.parse(readFileSync(new URL("../vectors/pqam-0.1.json", import.meta.url), "utf8"));
+const V = JSON.parse(readFileSync(new URL("../vectors/pqam-0.2.json", import.meta.url), "utf8"));
 
 test("QoreChain SDK verifies the enforcer's pqam receipt signature", { skip: !sdk && "@qorechain/sdk not installed" }, () => {
   const r = V.objects.receipt;

@@ -1,4 +1,4 @@
-// Crosswalk: every pqam/0.1 conformance case read against the layers of ap2-evidence-pack
+// Crosswalk: every pqam/0.2 conformance case read against the layers of ap2-evidence-pack
 // (SPEC_AP2_EVIDENCE.md, revision 1.10.0, 2026-11-22) and, where a time is involved, the AER-1 anchor
 // outcomes (verified / verification failed / rejected: unresolvable record / not checked / absent).
 //
@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import * as P from "../../src/index.mjs";
 import { objectOf } from "../../scripts/vectors.mjs";
 
-const V = JSON.parse(readFileSync(new URL("../../vectors/pqam-0.1.json", import.meta.url), "utf8"));
+const V = JSON.parse(readFileSync(new URL("../../vectors/pqam-0.2.json", import.meta.url), "utf8"));
 const keysOf = (names) => names.map((n) => ({ alg: V.keys[n].alg, pub: V.keys[n].pub }));
 const verifyOf = (t) => (t.kind === "mandate" ? P.verifyMandate(objectOf(t)) : t.kind === "issued" ? P.verifyIssued(objectOf(t), V.objects[t.mandate].object) : P.verifyBy(objectOf(t), keysOf(t.keys)));
 
@@ -32,7 +32,7 @@ const VERIFY = {
   "issuer with a classical key only (verifies; admission decides)": { maps: "yes", today: "sealed_content verified", proposed: "verified. Whether it is acceptable is policy: see the admission rows" },
   "issuer with ML-DSA-44 only (verifies; admission decides)": { maps: "partial", today: "no ML-DSA-44 in the pack's algorithm set", proposed: "verified (pq_level 2). Admission refuses it under min_pq_level 3" },
   "amount as a JSON number": { maps: "partial", today: "depends on where the number sits. Inside the mandate an integer amount is admitted and reads valid: true, and a fraction reads sealed_content contradicted (artifact_invalid, sd_number_fraction). admission refused / malformed applies only to a fraction in the pack file itself", proposed: "pqam: Malformed (amounts are decimal strings)" },
-  "a field pqam/0.1 does not define": { maps: "partial", today: "depends on where the field sits. In a format object it is admission refused / unknown_member (§9.1). An unknown claim inside the mandate is admitted", proposed: "pqam: Malformed (the mandate's own fields are closed too)" },
+  "a field pqam/0.2 does not define": { maps: "partial", today: "depends on where the field sits. In a format object it is admission refused / unknown_member (§9.1). An unknown claim inside the mandate is admitted", proposed: "pqam: Malformed (the mandate's own fields are closed too)" },
   "mandate longer than 366 days": { maps: "no", today: "a pqam semantic limit. The pack has no mandate-lifetime rule", proposed: "pqam: Malformed" },
   "revoke of M1": { maps: "partial", today: "no revocation artifact. The nearest is an artifact with a §4 binding to the mandate", proposed: "a revocation as an artifact bound to the mandate hash" },
   "revoke of M2 checked against M1": { maps: "partial", today: "a §4 binding that does not hold: bindings_ok false, or require_binding unmet", proposed: "WrongMandate" },
@@ -112,8 +112,8 @@ for (const t of V.policy) {
 for (const set of ["verify", "admission", "policy"]) rows.filter((r) => r.set === set).forEach((r, i) => (r.run = runOf(set, i + 1)));
 const count = (k, v) => rows.filter((r) => r[k] === v).length;
 const out = {
-  about: "pqam/0.1 conformance cases against ap2-evidence-pack 1.10.0 (SPEC_AP2_EVIDENCE.md, 2026-11-22) and the AER-1 anchor outcomes. Revision 2: corrected from a 1.10.0 run on AP2 #338.",
-  pqam_vectors: "https://github.com/eltociear/pqam/blob/main/vectors/pqam-0.1.json",
+  about: "pqam/0.2 conformance cases against ap2-evidence-pack 1.10.0 (SPEC_AP2_EVIDENCE.md, 2026-11-22) and the AER-1 anchor outcomes. Revision 2: corrected from a 1.10.0 run on AP2 #338.",
+  pqam_vectors: "https://github.com/eltociear/pqam/blob/main/vectors/pqam-0.2.json",
   run: { by: "robertolocatelli81-dev (Noûs), AP2 #338", source: RUN_SRC, release: "ap2-evidence-pack 1.10.0 (PyPI wheel sha256 36a176df58f3d35698a572647cc3399382dbd526aa2356213051ce4f1288accc)", against: "crosswalk revision 1 (pqam d41f78a)", date: "2026-11-24" },
   summary: { rows: rows.length, verify: count("set", "verify"), admission: count("set", "admission"), policy: count("set", "policy"), maps_yes: count("maps", "yes"), maps_partial: count("maps", "partial"), maps_no: count("maps", "no"), run_as_read: count("run", "run 1.10.0: as read"), run_corrected: count("run", "run 1.10.0: corrected from the first reading"), read_only: count("run", "read only") },
   rows,
@@ -124,7 +124,7 @@ const esc = (s) => String(s).replaceAll("|", "\\|");
 const table = (set) => ["| # | pqam case | pqam result | maps | pack 1.10.0 today | with an issuance member | AER-1 anchor | checked by |", "|---|---|---|---|---|---|---|---|",
   ...rows.filter((r) => r.set === set).map((r, i) => `| ${i + 1} | ${esc(r.name)} | ${esc(r.pqam)} | ${r.maps} | ${esc(r.pack_today)} | ${esc(r.pack_with_issuance_member)} | ${esc(r.aer1_anchor)} | ${esc(r.run)} |`)].join("\n");
 const s = out.summary;
-writeFileSync(new URL("CROSSWALK.md", import.meta.url), `# pqam/0.1 against ap2-evidence-pack 1.10.0
+writeFileSync(new URL("CROSSWALK.md", import.meta.url), `# pqam/0.2 against ap2-evidence-pack 1.10.0
 
 Every pqam conformance case (${s.verify} verify, ${s.admission} admission, ${s.policy} policy = ${s.rows}), set against the layers of
 [ap2-evidence-pack](https://github.com/robertolocatelli81-dev/ap2-evidence-pack) (SPEC_AP2_EVIDENCE.md revision 1.10.0,

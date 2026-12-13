@@ -1,4 +1,4 @@
-# pqam/0.1 against ap2-evidence-pack 1.10.0
+# pqam/0.2 against ap2-evidence-pack 1.10.0
 
 Every pqam conformance case (28 verify, 10 admission, 26 policy = 64), set against the layers of
 [ap2-evidence-pack](https://github.com/robertolocatelli81-dev/ap2-evidence-pack) (SPEC_AP2_EVIDENCE.md revision 1.10.0,
@@ -53,7 +53,7 @@ The rows that matter most:
 | 11 | issuer with a classical key only (verifies; admission decides) | verified (pq_level 0) | yes | sealed_content verified | verified. Whether it is acceptable is policy: see the admission rows | n/a | run 1.10.0: as read |
 | 12 | issuer with ML-DSA-44 only (verifies; admission decides) | verified (pq_level 2) | partial | no ML-DSA-44 in the pack's algorithm set | verified (pq_level 2). Admission refuses it under min_pq_level 3 | n/a | run 1.10.0: as read |
 | 13 | amount as a JSON number | Malformed | partial | depends on where the number sits. Inside the mandate an integer amount is admitted and reads valid: true, and a fraction reads sealed_content contradicted (artifact_invalid, sd_number_fraction). admission refused / malformed applies only to a fraction in the pack file itself | pqam: Malformed (amounts are decimal strings) | n/a | run 1.10.0: corrected from the first reading |
-| 14 | a field pqam/0.1 does not define | Malformed | partial | depends on where the field sits. In a format object it is admission refused / unknown_member (§9.1). An unknown claim inside the mandate is admitted | pqam: Malformed (the mandate's own fields are closed too) | n/a | run 1.10.0: corrected from the first reading |
+| 14 | a field pqam/0.2 does not define | Malformed | partial | depends on where the field sits. In a format object it is admission refused / unknown_member (§9.1). An unknown claim inside the mandate is admitted | pqam: Malformed (the mandate's own fields are closed too) | n/a | run 1.10.0: corrected from the first reading |
 | 15 | mandate longer than 366 days | Malformed | no | a pqam semantic limit. The pack has no mandate-lifetime rule | pqam: Malformed | n/a | read only |
 | 16 | revoke of M1 | verified (pq_level 5) | partial | no revocation artifact. The nearest is an artifact with a §4 binding to the mandate | a revocation as an artifact bound to the mandate hash | n/a | read only |
 | 17 | revoke of M2 checked against M1 | WrongMandate | partial | a §4 binding that does not hold: bindings_ok false, or require_binding unmet | WrongMandate | n/a | run 1.10.0: as read |

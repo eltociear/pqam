@@ -1,10 +1,10 @@
-// pqam/0.1 objects: shape checks, hashing, signing and verification.
+// pqam/0.2 objects: shape checks, hashing, signing and verification.
 //
-// Every object is {"v":"pqam/0.1","type":<type>, ...fields, "sig":[...]}; a mandate also carries
+// Every object is {"v":"pqam/0.2","type":<type>, ...fields, "sig":[...]}; a mandate also carries
 // "accept":[...] (the agent key's co-signature). The BODY is the object without "sig" and
 // "accept". A signature covers
 //
-//   M = UTF-8("pqam/0.1/<type>") || 0x00 || SHA3-256(JCS(body)) || SHA3-256(UTF-8(kids))
+//   M = UTF-8("pqam/0.2/<type>") || 0x00 || SHA3-256(JCS(body)) || SHA3-256(UTF-8(kids))
 //
 // (acceptance: type "accept", over the mandate's hash). `kids` is the sorted, comma-joined kid list
 // of EVERY key expected to co-sign. So a signature made for one type can never pass as another, and
@@ -19,7 +19,11 @@ import { bytesToHex, hexToBytes, utf8ToBytes, concatBytes } from "@noble/hashes/
 import { canonicalize } from "./jcs.mjs";
 import { ALGS, alg } from "./algs.mjs";
 
-export const VERSION = "pqam/0.1";
+export const VERSION = "pqam/0.2";
+// Draft 0.1 objects can still be read when the caller asks for it ({ versions: [LEGACY_VERSION] }).
+// They are verified under the 0.1 tag and may not use anything 0.2 added (anchor, parent). A
+// verifier never accepts them by default: the version says which rules the signer worked to.
+export const LEGACY_VERSION = "pqam/0.1";
 export const TYPES = ["mandate", "revoke", "approve", "invoice", "receipt", "anchor"];
 export const MAX_MANDATE_SECONDS = 366 * 86400;
 
@@ -86,10 +90,10 @@ export function evidenceHashHex(obj) {
   return bytesToHex(evidenceHash(obj));
 }
 
-export function signingMessage(type, digest, kids) {
+export function signingMessage(type, digest, kids, version = VERSION) {
   if (!Array.isArray(kids) || kids.length === 0) throw new PqamError("Malformed", "signingMessage needs the co-signers' kids");
   const set = sha3_256(utf8ToBytes([...kids].sort().join(",")));
-  return concatBytes(utf8ToBytes(`${VERSION}/${type}`), new Uint8Array([0]), digest, set);
+  return concatBytes(utf8ToBytes(`${version}/${type}`), new Uint8Array([0]), digest, set);
 }
 
 // ---------- signing ----------
@@ -115,7 +119,7 @@ const ok = (extra = {}) => ({ ok: true, ...extra });
 const fail = (code, why, extra = {}) => ({ ok: false, code, why, ...extra });
 
 /** Hybrid-AND check of `entries` against `keys` ({alg,pub} list) for `type` over `digest`. */
-export function verifyEntries(entries, keys, type, digest) {
+export function verifyEntries(entries, keys, type, digest, version = VERSION) {
   if (!Array.isArray(entries)) return fail("MissingSignature", `no ${type === "accept" ? "accept" : "sig"} list`);
   if (!Array.isArray(keys) || keys.length === 0) return fail("Malformed", "no keys to verify against");
   const want = new Map();
@@ -123,7 +127,7 @@ export function verifyEntries(entries, keys, type, digest) {
     if (!Object.hasOwn(ALGS, k.alg)) return fail("UnknownAlgorithm", `key algorithm ${JSON.stringify(k.alg)}`);
     want.set(kid(k.alg, k.pub), k);
   }
-  const msg = signingMessage(type, digest, [...want.keys()]);
+  const msg = signingMessage(type, digest, [...want.keys()], version);
   const seen = new Set();
   for (const e of entries) {
     if (!e || typeof e !== "object" || Object.keys(e).sort().join() !== "alg,kid,sig") return fail("Malformed", "signature entry must be {alg,kid,sig}");
@@ -159,41 +163,42 @@ export function pqLevel(keys) {
  * `{ requireAccept: false }`, the agent's acceptance (all agent keys).
  * Returns { ok, code?, why?, hash, accepted, pq_level }.
  */
-export function verifyMandate(m, { requireAccept = true } = {}) {
-  const problems = check(body(m));
+export function verifyMandate(m, { requireAccept = true, versions } = {}) {
+  const problems = check(body(m), { versions });
   if (problems.length) return fail("Malformed", problems.join("; "));
   if (m.type !== "mandate") return fail("Malformed", `type is ${m.type}, not mandate`);
   const digest = hash(m);
   const h = bytesToHex(digest);
-  const s = verifyEntries(m.sig, m.issuer.keys, "mandate", digest);
+  const s = verifyEntries(m.sig, m.issuer.keys, "mandate", digest, m.v);
   if (!s.ok) return { ...s, hash: h, accepted: false };
   const pq_level = s.pq_level;
   if (m.accept === undefined) return requireAccept ? fail("NotAccepted", "the agent key has not accepted this mandate", { hash: h, accepted: false, pq_level }) : ok({ hash: h, accepted: false, pq_level });
-  const a = verifyEntries(m.accept, m.agent.keys, "accept", digest);
+  const a = verifyEntries(m.accept, m.agent.keys, "accept", digest, m.v);
   if (!a.ok) return { ...a, why: `acceptance: ${a.why}`, hash: h, accepted: false, pq_level };
   // accept_pq_level: how strong the agent's CONSENT evidence is (section 5, "The agent key").
   return ok({ hash: h, accepted: true, pq_level, accept_pq_level: a.pq_level });
 }
 
 /** Verify an object issued under a mandate by its issuer (revoke, approve). */
-export function verifyIssued(obj, mandate) {
-  const problems = check(body(obj));
+export function verifyIssued(obj, mandate, { versions } = {}) {
+  const problems = check(body(obj), { versions });
   if (problems.length) return fail("Malformed", problems.join("; "));
   if (obj.type !== "revoke" && obj.type !== "approve") return fail("Malformed", `type ${obj.type} is not issued by the issuer`);
-  const mp = check(body(mandate));
+  const mp = check(body(mandate), { versions });
   if (mp.length || mandate.type !== "mandate") return fail("Malformed", "the mandate passed in is not a well-formed pqam mandate");
+  if (obj.v !== mandate.v) return fail("Malformed", `a ${obj.v} ${obj.type} cannot refer to a ${mandate.v} mandate`);
   const mh = hashHex(mandate);
   if (obj.mandate !== mh) return fail("WrongMandate", `refers to mandate ${obj.mandate}, not ${mh}`);
-  return verifyEntries(obj.sig, mandate.issuer.keys, obj.type, hash(obj));
+  return verifyEntries(obj.sig, mandate.issuer.keys, obj.type, hash(obj), obj.v);
 }
 
 /** Verify an invoice against the payee's keys, or a receipt against the enforcer's keys. */
-export function verifyBy(obj, keys) {
-  const problems = check(body(obj));
+export function verifyBy(obj, keys, { versions } = {}) {
+  const problems = check(body(obj), { versions });
   if (problems.length) return fail("Malformed", problems.join("; "));
   const who = obj.type === "invoice" ? "payee" : obj.type === "receipt" ? "enforcer" : null;
   if (!who) return fail("Malformed", `use verifyMandate/verifyIssued/verifyAnchor for type ${obj.type}`);
-  return verifyEntries(obj.sig, keys, obj.type, hash(obj));
+  return verifyEntries(obj.sig, keys, obj.type, hash(obj), obj.v);
 }
 
 /**
@@ -223,7 +228,7 @@ function shape(o, path, required, optional, out) {
     return false;
   }
   for (const k of required) if (!(k in o)) out.push(`${path}.${k} is missing`);
-  for (const k of Object.keys(o)) if (!required.includes(k) && !optional.includes(k)) out.push(`${path}.${k} is not a pqam/0.1 field`);
+  for (const k of Object.keys(o)) if (!required.includes(k) && !optional.includes(k)) out.push(`${path}.${k} is not a pqam field`);
   return true;
 }
 const isInt = (x) => Number.isSafeInteger(x) && x >= 0;
@@ -262,11 +267,15 @@ function paymentProblems(p, path, out, { receipt = false } = {}) {
 }
 
 /** Return a list of shape problems (empty = well-formed). Signatures are not checked here. */
-export function check(o) {
+export function check(o, { versions = [VERSION] } = {}) {
   const out = [];
   if (!o || typeof o !== "object") return ["object expected"];
-  if (o.v !== VERSION) out.push(`v must be "${VERSION}"`);
+  if (!versions.includes(o.v) || ![VERSION, LEGACY_VERSION].includes(o.v)) out.push(`v must be ${versions.map((x) => JSON.stringify(x)).join(" or ")}`);
   if (!TYPES.includes(o.type)) return [...out, `type must be one of ${TYPES.join(", ")}`];
+  if (o.v === LEGACY_VERSION) {
+    if (o.type === "anchor") return [...out, `type anchor is new in ${VERSION}; a ${LEGACY_VERSION} object cannot be one`];
+    if (o.type === "mandate" && "parent" in o) out.push(`$.parent is new in ${VERSION}; a ${LEGACY_VERSION} mandate cannot carry it`);
+  }
   const common = ["v", "type"];
   switch (o.type) {
     case "mandate": {
@@ -306,7 +315,7 @@ export function check(o) {
       else if (o.expires <= o.not_before || o.expires - o.not_before > MAX_MANDATE_SECONDS) out.push("$.expires must be after not_before and at most 366 days later");
       if (shape(o.revocation, "$.revocation", ["where", "sticky"], [], out)) {
         if (!isStr(o.revocation.where)) out.push("$.revocation.where must be a string");
-        if (o.revocation.sticky !== true) out.push("$.revocation.sticky must be true in pqam/0.1 (a pause is not a revoke)");
+        if (o.revocation.sticky !== true) out.push("$.revocation.sticky must be true (a pause is not a revoke)");
       }
       break;
     }

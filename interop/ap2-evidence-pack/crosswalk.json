@@ -1,6 +1,6 @@
 {
- "about": "pqam/0.1 conformance cases against ap2-evidence-pack 1.10.0 (SPEC_AP2_EVIDENCE.md, 2026-11-22) and the AER-1 anchor outcomes. Revision 2: corrected from a 1.10.0 run on AP2 #338.",
- "pqam_vectors": "https://github.com/eltociear/pqam/blob/main/vectors/pqam-0.1.json",
+ "about": "pqam/0.2 conformance cases against ap2-evidence-pack 1.10.0 (SPEC_AP2_EVIDENCE.md, 2026-11-22) and the AER-1 anchor outcomes. Revision 2: corrected from a 1.10.0 run on AP2 #338.",
+ "pqam_vectors": "https://github.com/eltociear/pqam/blob/main/vectors/pqam-0.2.json",
  "run": {
   "by": "robertolocatelli81-dev (Noûs), AP2 #338",
   "source": "https://github.com/google-agentic-commerce/AP2/issues/338#issuecomment-7130575583",
@@ -153,7 +153,7 @@
   },
   {
    "set": "verify",
-   "name": "a field pqam/0.1 does not define",
+   "name": "a field pqam/0.2 does not define",
    "pqam": "Malformed",
    "maps": "partial",
    "pack_today": "depends on where the field sits. In a format object it is admission refused / unknown_member (§9.1). An unknown claim inside the mandate is admitted",

@@ -1,6 +1,6 @@
 # Two chains, one issuer, one agent key
 
-`run.mjs` installs pqam/0.1 mandates on two real enforcers and checks, attempt by attempt, that the
+`run.mjs` installs pqam mandates (the recorded run in `runs/` was made under draft 0.1, so its objects are `pqam/0.1`) on two real enforcers and checks, attempt by attempt, that the
 chain does what pqam's reference evaluator says it must.
 
 | | A. ME Hub (CosmWasm) | B. EVM |

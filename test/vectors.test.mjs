@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { buildVectors, serialise, objectOf } from "../scripts/vectors.mjs";
 import * as P from "../src/index.mjs";
 
-const FILE = new URL("../vectors/pqam-0.1.json", import.meta.url);
+const FILE = new URL("../vectors/pqam-0.2.json", import.meta.url);
 const V = JSON.parse(readFileSync(FILE, "utf8"));
 const keysOf = (names) => names.map((n) => ({ alg: V.keys[n].alg, pub: V.keys[n].pub }));
 

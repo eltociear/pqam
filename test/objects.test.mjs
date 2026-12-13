@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as P from "../src/index.mjs";
 
-const V = JSON.parse(readFileSync(new URL("../vectors/pqam-0.1.json", import.meta.url), "utf8"));
+const V = JSON.parse(readFileSync(new URL("../vectors/pqam-0.2.json", import.meta.url), "utf8"));
 const M1 = V.objects.M1.object;
 const signer = (n) => P.signerFromSeed(V.keys[n].alg, Buffer.from(V.keys[n].seed, "hex"));
 

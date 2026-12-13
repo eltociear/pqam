@@ -1,4 +1,4 @@
-// Generates vectors/pqam-0.1.json: keys from fixed seeds, deterministic signatures, so the file is
+// Generates vectors/pqam-0.2.json: keys from fixed seeds, deterministic signatures, so the file is
 // reproduced byte for byte (test/vectors.test.mjs checks that, then runs every vector).
 //
 //   node scripts/vectors.mjs            write the file
@@ -6,7 +6,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { shake256 } from "@noble/hashes/sha3.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { canonicalize, signerFromSeed, publicKey, sign, accept, hashHex, hash, evidenceHashHex, signingMessage, kid, b64u, ALGS, body as P_body } from "../src/index.mjs";
+import { VERSION, canonicalize, signerFromSeed, publicKey, sign, accept, hashHex, hash, evidenceHashHex, signingMessage, kid, b64u, ALGS, body as P_body } from "../src/index.mjs";
 
 const SEED_LEN = { "ML-DSA-44": 32, "ML-DSA-65": 32, "ML-DSA-87": 32, Ed25519: 32, ES256K: 48 };
 const seedOf = (label, alg) => shake256(utf8ToBytes(`pqam/0.1 test vector key: ${label}`), { dkLen: SEED_LEN[alg] });
@@ -35,7 +35,7 @@ export function buildVectors() {
 
   // M1: a Leash ID-style mandate (ME Hub, rolling 24 h, hold above 50 MEC... in umec, DID-verified payees).
   const M1u = {
-    v: "pqam/0.1", type: "mandate", id: "vector-m1",
+    v: VERSION, type: "mandate", id: "vector-m1",
     issuer: ISSUER,
     agent: { keys: [pub("agent.cosmos")] },
     enforcer: "cosmos:mechain_400-1:me1f2wumnwd4f0jjj9nzun9esvmjmcntv6dur9y7ewet965dt3n6paq4t3cej",
@@ -47,7 +47,7 @@ export function buildVectors() {
   // M2: an Invoice Leash-style mandate (QoreChain EVM, UTC day, payee-signed invoices, one call).
   const DESK = "eip155:9800:0x00000000000000000000000000000000DE5C0001";
   const M2u = {
-    v: "pqam/0.1", type: "mandate", id: "vector-m2",
+    v: VERSION, type: "mandate", id: "vector-m2",
     issuer: ISSUER,
     agent: { keys: [pub("agent.ed25519")] },
     enforcer: DESK,
@@ -66,10 +66,10 @@ export function buildVectors() {
   const M2 = accept(sign(M2u, I), [K["agent.ed25519"]]);
   const h1 = hashHex(M1);
 
-  const revoke = sign({ v: "pqam/0.1", type: "revoke", mandate: h1, at: T }, I);
-  const approve = sign({ v: "pqam/0.1", type: "approve", mandate: h1, payment: { payee: M1u.scope.payees[0], asset: M1u.scope.assets[0], amount: "60000000" }, until: T + 3600 }, I);
-  const invoice = sign({ v: "pqam/0.1", type: "invoice", id: "HOSTLINE-0042", payer: "eip155:9800:0x0000000000000000000000000000000000000A1E", payee: M2u.scope.payees[0], enforcer: DESK, asset: M2u.scope.assets[0], amount: "80000000", due: 1830297600 }, [K["payee.pq"]]);
-  const receipt = sign({ v: "pqam/0.1", type: "receipt", mandate: hashHex(M2), payment: { payee: invoice.payee, asset: invoice.asset, amount: invoice.amount, invoice: hashHex(invoice), status: "paid", tx: "eip155:9800:0x" + "ab".repeat(32) }, window_used: "80000000", at: T }, [K["enforcer.pq"]]);
+  const revoke = sign({ v: VERSION, type: "revoke", mandate: h1, at: T }, I);
+  const approve = sign({ v: VERSION, type: "approve", mandate: h1, payment: { payee: M1u.scope.payees[0], asset: M1u.scope.assets[0], amount: "60000000" }, until: T + 3600 }, I);
+  const invoice = sign({ v: VERSION, type: "invoice", id: "HOSTLINE-0042", payer: "eip155:9800:0x0000000000000000000000000000000000000A1E", payee: M2u.scope.payees[0], enforcer: DESK, asset: M2u.scope.assets[0], amount: "80000000", due: 1830297600 }, [K["payee.pq"]]);
+  const receipt = sign({ v: VERSION, type: "receipt", mandate: hashHex(M2), payment: { payee: invoice.payee, asset: invoice.asset, amount: invoice.amount, invoice: hashHex(invoice), status: "paid", tx: "eip155:9800:0x" + "ab".repeat(32) }, window_used: "80000000", at: T }, [K["enforcer.pq"]]);
 
   // ---- negative objects ----
   const clone = (o) => structuredClone(o);
@@ -99,7 +99,7 @@ export function buildVectors() {
   extraField.limits.per_hour = "1";
   const tooLong = clone(M1);
   tooLong.expires = tooLong.not_before + 367 * 86400;
-  const revokeOther = sign({ v: "pqam/0.1", type: "revoke", mandate: hashHex(M2), at: T }, I);
+  const revokeOther = sign({ v: VERSION, type: "revoke", mandate: hashHex(M2), at: T }, I);
   const approveByAgent = sign({ ...clone(approve), sig: undefined }, [K["agent.cosmos"]]);
   // Stripping: a hybrid invoice (ML-DSA-65 + ES256K); the attacker removes the classical signature and
   // offers the PQ key alone. The PQ signature was made for the pair, so it fails on its own.
@@ -139,7 +139,7 @@ export function buildVectors() {
     { name: "issuer with a classical key only (verifies; admission decides)", kind: "mandate", object: classicalOnly, expect: { ok: true, accepted: true, pq_level: 0 } },
     { name: "issuer with ML-DSA-44 only (verifies; admission decides)", kind: "mandate", object: mldsa44Only, expect: { ok: true, accepted: true, pq_level: 2 } },
     { name: "amount as a JSON number", kind: "mandate", object: floatAmount, expect: { ok: false, code: "Malformed" } },
-    { name: "a field pqam/0.1 does not define", kind: "mandate", object: extraField, expect: { ok: false, code: "Malformed" } },
+    { name: "a field pqam/0.2 does not define", kind: "mandate", object: extraField, expect: { ok: false, code: "Malformed" } },
     { name: "mandate longer than 366 days", kind: "mandate", object: tooLong, expect: { ok: false, code: "Malformed" } },
     { name: "revoke of M1", kind: "issued", object: revoke, mandate: "M1", expect: { ok: true } },
     { name: "revoke of M2 checked against M1", kind: "issued", object: revokeOther, mandate: "M1", expect: { ok: false, code: "WrongMandate" } },
@@ -216,7 +216,7 @@ export function buildVectors() {
 
   // ---- dating: the earliest valid anchor from a pinned PQ time authority (section 5.2) ----
   const DAY_S = 86400;
-  const anchorBy = (names, of, at) => sign({ v: "pqam/0.1", type: "anchor", authority: { id: `tsa:${names.join("+")}`, keys: names.map(pub) }, of, at }, names.map((n) => K[n]));
+  const anchorBy = (names, of, at) => sign({ v: VERSION, type: "anchor", authority: { id: `tsa:${names.join("+")}`, keys: names.map(pub) }, of, at }, names.map((n) => K[n]));
   const evC = evidenceHashHex(classicalOnly);
   const anchors = {
     early: anchorBy(["anchor.pq"], evC, TRANS - 30 * DAY_S),
@@ -244,7 +244,7 @@ export function buildVectors() {
 
   // ---- delegation chains (section 4.3) ----
   const C1u = {
-    v: "pqam/0.1", type: "mandate", id: "vector-c1", parent: h1,
+    v: VERSION, type: "mandate", id: "vector-c1", parent: h1,
     issuer: { id: "agent:vector-m1", keys: [pub("agent.cosmos")] },
     agent: { keys: [pub("subagent")] },
     enforcer: M1u.enforcer,
@@ -284,8 +284,8 @@ export function buildVectors() {
   ].map(([name, chain, expect]) => ({ name, chain, expect }));
 
   return {
-    v: "pqam/0.1",
-    about: "Conformance vectors for pqam/0.1. Keys: seed = SHAKE256('pqam/0.1 test vector key: ' + name), 32 bytes (48 for ES256K). ML-DSA is FIPS 204 pure, empty context, deterministic (rnd = 0). Each object lists `signers` (the kids its signing message binds). ctx.verified_payees stands in for an on-chain payee_rule lookup. The file is strict JSON: a verify vector with `inject` must have it applied first (append the UTF-16 code units `append_utf16` to the string at `path` in `object`).",
+    v: VERSION,
+    about: "Conformance vectors for pqam/0.2. Keys: seed = SHAKE256('pqam/0.1 test vector key: ' + name) (the 0.1 label is kept on purpose, so the keys are the same as in vectors/pqam-0.1.json), 32 bytes (48 for ES256K). ML-DSA is FIPS 204 pure, empty context, deterministic (rnd = 0). Each object lists `signers` (the kids its signing message binds). ctx.verified_payees stands in for an on-chain payee_rule lookup. The file is strict JSON: a verify vector with `inject` must have it applied first (append the UTF-16 code units `append_utf16` to the string at `path` in `object`).",
     keys: Object.fromEntries(Object.entries(K).map(([n, k]) => [n, { alg: k.alg, seed: bytesToHex(k.seed), pub: b64u.enc(k.publicKey), kid: kid(k.alg, k.publicKey) }])),
     objects: { anchor: describe(anchors.early), C1: describe(C1), M1: describe(M1), M1_accept: { signers: kidsOf(M1.accept), message: bytesToHex(signingMessage("accept", hash(M1), kidsOf(M1.accept))) }, M2: describe(M2), revoke: describe(revoke), approve: describe(approve), invoice: describe(invoice), receipt: describe(receipt) },
     verify,
@@ -316,6 +316,6 @@ export function serialise(v) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   mkdirSync(new URL("../vectors/", import.meta.url), { recursive: true });
   const v = buildVectors();
-  writeFileSync(new URL("../vectors/pqam-0.1.json", import.meta.url), serialise(v));
-  console.log(`vectors/pqam-0.1.json: ${Object.keys(v.keys).length} keys, ${v.verify.length} verify, ${v.policy.length} policy, ${v.admission.length} admission, ${v.dating.length} dating, ${v.chains.length} chain vectors`);
+  writeFileSync(new URL("../vectors/pqam-0.2.json", import.meta.url), serialise(v));
+  console.log(`vectors/pqam-0.2.json: ${Object.keys(v.keys).length} keys, ${v.verify.length} verify, ${v.policy.length} policy, ${v.admission.length} admission, ${v.dating.length} dating, ${v.chains.length} chain vectors`);
 }

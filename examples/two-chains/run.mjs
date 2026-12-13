@@ -1,4 +1,4 @@
-// One issuer, one agent key, two chains, two enforcers, the same pqam/0.1 format and verifier.
+// One issuer, one agent key, two chains, two enforcers, the same pqam/0.2 format and verifier.
 //
 //   A. ME Hub (CosmWasm): the Leash ID contract (v0.4.0, the canonical wasm deployed on testnet).
 //   B. EVM: InvoiceDeskV3 (the bytecode Invoice Leash runs on QoreChain).
@@ -50,7 +50,7 @@ const hex = (b) => "0x" + bytesToHex(b);
 const meAddr = async (s) => (await (await DirectSecp256k1Wallet.fromKey(s.secretKey, "me")).getAccounts())[0].address;
 const evmAddr = (s) => ethers.computeAddress(hex(s.publicKey));
 
-const report = { about: "pqam/0.1 two-chain run: reference evaluator vs. the chain, attempt by attempt", startedAt: new Date().toISOString(), chains: {} };
+const report = { about: "pqam two-chain run: reference evaluator vs. the chain, attempt by attempt", startedAt: new Date().toISOString(), chains: {} };
 let disagreements = 0;
 const line = (s) => process.stdout.write(s + "\n");
 
@@ -97,7 +97,7 @@ async function meHub() {
   const t0 = await now();
 
   const { m, hash } = signMandate({
-    v: "pqam/0.1", type: "mandate", id: "two-chains-mehub",
+    v: P.VERSION, type: "mandate", id: "two-chains-mehub",
     issuer: { id: "did:me:2000000000201", keys: ISSUER.map(P.publicKey) },
     agent: { keys: [P.publicKey(K.agent)] },
     enforcer: `cosmos:${CHAIN}:${contract}`,
@@ -146,7 +146,7 @@ async function meHub() {
   await attempt("1 MEC: window 1.3 + 1 = 2.3 of 2.5, held", A.vendor, "100000000");
   await attempt("0.3 MEC: window 2.3 + 0.3 > 2.5", A.vendor, "30000000");
 
-  const rv = P.sign({ v: "pqam/0.1", type: "revoke", mandate: hash, at: await now() }, ISSUER);
+  const rv = P.sign({ v: P.VERSION, type: "revoke", mandate: hash, at: await now() }, ISSUER);
   const rvOk = P.verifyIssued(rv, m);
   const rtx = await owner.execute(A.owner, contract, { revoke_agent: { agent: A.agent } }, "auto");
   revoked = true;
@@ -191,7 +191,7 @@ async function evm() {
     const t0 = await now();
 
     const { m, hash } = signMandate({
-      v: "pqam/0.1", type: "mandate", id: "two-chains-evm",
+      v: P.VERSION, type: "mandate", id: "two-chains-evm",
       issuer: { id: "did:me:2000000000201", keys: ISSUER.map(P.publicKey) },
       agent: { keys: [P.publicKey(K.agent)] },
       enforcer: `eip155:9800:${deskAddr}`,
@@ -257,7 +257,7 @@ async function evm() {
     await provider.send("evm_mine", []);
     await attempt("next UTC day: 90 tUSD fits again", A.vendor, await invoice(...V, 90_000000n));
 
-    const rv = P.sign({ v: "pqam/0.1", type: "revoke", mandate: hash, at: await now() }, ISSUER);
+    const rv = P.sign({ v: P.VERSION, type: "revoke", mandate: hash, at: await now() }, ISSUER);
     const rvOk = P.verifyIssued(rv, m);
     const rtx = (await (await deskC.setAgent(A.agent, false)).wait()).hash;
     revoked = true;
