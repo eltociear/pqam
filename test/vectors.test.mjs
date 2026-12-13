@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildVectors, serialise } from "../scripts/vectors.mjs";
+import { buildVectors, serialise, objectOf } from "../scripts/vectors.mjs";
 import * as P from "../src/index.mjs";
 
 const FILE = new URL("../vectors/pqam-0.1.json", import.meta.url);
@@ -10,6 +10,15 @@ const keysOf = (names) => names.map((n) => ({ alg: V.keys[n].alg, pub: V.keys[n]
 
 test("vectors file is reproduced byte for byte from the seeds", () => {
   assert.equal(serialise(buildVectors()), readFileSync(FILE, "utf8"));
+});
+
+test("vectors file is strict JSON: no lone surrogates anywhere", () => {
+  const walk = (x, at) => {
+    if (typeof x === "string") assert.ok(x.isWellFormed(), `lone surrogate at ${at}`);
+    else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) { assert.ok(k.isWellFormed(), `lone surrogate in key at ${at}`); walk(v, `${at}.${k}`); }
+  };
+  walk(V, "$");
+  assert.doesNotMatch(readFileSync(FILE, "utf8"), /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])|(?<!\\ud[89ab][0-9a-f]{2})\\ud[c-f][0-9a-f]{2}/i);
 });
 
 test("canonical form, hash and signing message of every object", () => {
@@ -23,7 +32,7 @@ test("canonical form, hash and signing message of every object", () => {
 
 for (const t of V.verify) {
   test(`verify: ${t.name}`, () => {
-    const r = t.kind === "mandate" ? P.verifyMandate(t.object) : t.kind === "issued" ? P.verifyIssued(t.object, V.objects[t.mandate].object) : P.verifyBy(t.object, keysOf(t.keys));
+    const r = t.kind === "mandate" ? P.verifyMandate(objectOf(t)) : t.kind === "issued" ? P.verifyIssued(objectOf(t), V.objects[t.mandate].object) : P.verifyBy(objectOf(t), keysOf(t.keys));
     assert.equal(r.ok, t.expect.ok, r.why);
     if (!t.expect.ok) assert.equal(r.code, t.expect.code, r.why);
     if (t.expect.accepted !== undefined) assert.equal(r.accepted, t.expect.accepted);
@@ -40,7 +49,7 @@ for (const t of V.policy) {
   });
 }
 
-const verifyOf = (t) => (t.kind === "mandate" ? P.verifyMandate(t.object) : t.kind === "issued" ? P.verifyIssued(t.object, V.objects[t.mandate].object) : P.verifyBy(t.object, keysOf(t.keys)));
+const verifyOf = (t) => (t.kind === "mandate" ? P.verifyMandate(objectOf(t)) : t.kind === "issued" ? P.verifyIssued(objectOf(t), V.objects[t.mandate].object) : P.verifyBy(objectOf(t), keysOf(t.keys)));
 for (const t of V.admission) {
   test(`admission: ${t.name}`, () => {
     const base = V.verify.find((x) => x.name === t.verify);

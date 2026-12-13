@@ -114,9 +114,12 @@ export function buildVectors() {
     const t = receiptSpareBits.sig[0].sig;
     receiptSpareBits.sig[0].sig = t.slice(0, -1) + B64[B64.indexOf(t.at(-1)) ^ 1];
   }
-  // Shape-valid but not canonicalisable: a lone surrogate in the free-text reason.
+  // Shape-valid but not canonicalisable: a lone surrogate in the free-text reason. The file stays
+  // strict JSON (RFC 8259 strings are Unicode scalar values), so the surrogate is not written into it:
+  // the vector carries "late" and an `inject` step that appends the code unit before verifying.
   const receiptSurrogate = clone(receipt);
-  receiptSurrogate.payment.reason = "late\uD800";
+  receiptSurrogate.payment.reason = "late";
+  const SURROGATE = { path: ["payment", "reason"], append_utf16: [0xd800], why: "a lone surrogate cannot be written in strict JSON; append these UTF-16 code units to the string at path before verifying" };
 
   const objects = { M1, M2, revoke, approve, invoice, receipt };
   const kidsOf = (entries) => entries.map((e) => e.kid);
@@ -150,7 +153,7 @@ export function buildVectors() {
     { name: "stripping: classical signature removed, PQ key offered alone", kind: "by", object: invoiceStripped, keys: ["payee.pq"], expect: { ok: false, code: "BadSignature" } },
     { name: "stripping: classical signature removed, both keys expected", kind: "by", object: invoiceStripped, keys: ["payee.pq", "payee.classical"], expect: { ok: false, code: "MissingSignature" } },
     { name: "receipt signature text with spare bits set (same bytes, non-canonical base64url)", kind: "by", object: receiptSpareBits, keys: ["enforcer.pq"], expect: { ok: false, code: "Malformed" } },
-    { name: "receipt with a lone surrogate in payment.reason", kind: "by", object: receiptSurrogate, keys: ["enforcer.pq"], expect: { ok: false, code: "Malformed" } },
+    { name: "receipt with a lone surrogate in payment.reason", kind: "by", object: receiptSurrogate, inject: SURROGATE, keys: ["enforcer.pq"], expect: { ok: false, code: "Malformed" } },
   ];
 
   // ---- policy ----
@@ -282,7 +285,7 @@ export function buildVectors() {
 
   return {
     v: "pqam/0.1",
-    about: "Conformance vectors for pqam/0.1. Keys: seed = SHAKE256('pqam/0.1 test vector key: ' + name), 32 bytes (48 for ES256K). ML-DSA is FIPS 204 pure, empty context, deterministic (rnd = 0). Each object lists `signers` (the kids its signing message binds). ctx.verified_payees stands in for an on-chain payee_rule lookup.",
+    about: "Conformance vectors for pqam/0.1. Keys: seed = SHAKE256('pqam/0.1 test vector key: ' + name), 32 bytes (48 for ES256K). ML-DSA is FIPS 204 pure, empty context, deterministic (rnd = 0). Each object lists `signers` (the kids its signing message binds). ctx.verified_payees stands in for an on-chain payee_rule lookup. The file is strict JSON: a verify vector with `inject` must have it applied first (append the UTF-16 code units `append_utf16` to the string at `path` in `object`).",
     keys: Object.fromEntries(Object.entries(K).map(([n, k]) => [n, { alg: k.alg, seed: bytesToHex(k.seed), pub: b64u.enc(k.publicKey), kid: kid(k.alg, k.publicKey) }])),
     objects: { anchor: describe(anchors.early), C1: describe(C1), M1: describe(M1), M1_accept: { signers: kidsOf(M1.accept), message: bytesToHex(signingMessage("accept", hash(M1), kidsOf(M1.accept))) }, M2: describe(M2), revoke: describe(revoke), approve: describe(approve), invoice: describe(invoice), receipt: describe(receipt) },
     verify,
@@ -293,6 +296,17 @@ export function buildVectors() {
     chain_objects: chainObjects,
     chains,
   };
+}
+
+/** The object a verify vector tests, with its `inject` step (if any) applied. */
+export function objectOf(t) {
+  if (!t.inject) return t.object;
+  const o = structuredClone(t.object);
+  const path = t.inject.path;
+  let parent = o;
+  for (const k of path.slice(0, -1)) parent = parent[k];
+  parent[path.at(-1)] += String.fromCharCode(...t.inject.append_utf16);
+  return o;
 }
 
 export function serialise(v) {

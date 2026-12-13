@@ -1,6 +1,6 @@
 {
   "name": "pqam",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "PQ Agent Mandate: post-quantum (ML-DSA, hybrid-AND) signed spending mandates for AI agents. Canonicalise, sign, verify, evaluate, and compile to on-chain enforcers.",
   "type": "module",
   "license": "Apache-2.0",

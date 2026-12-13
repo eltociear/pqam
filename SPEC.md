@@ -18,7 +18,12 @@ and every 0.1 signature and vector still verifies. Draft 0.2 adds, and tightens 
 - Dating evidence: a new `anchor` object, and the rule that an object's time is its earliest valid
   anchor, never a time it claims (section 5.2).
 
-These follow review feedback on draft 0.1 (2026-12).
+These follow a review of draft 0.1 by Venkata Karunakar Uppalapati (2026-12), who also ran the
+0.1 vectors against an independent ML-DSA stack. Naming a reviewer records where the review landed;
+it does not imply endorsement of this document.
+
+The key words MUST, MUST NOT, SHOULD and MAY are to be interpreted as in BCP 14 (RFC 2119, RFC 8174)
+when, and only when, they appear in all capitals.
 
 ## 1. The problem in one paragraph
 
@@ -149,13 +154,13 @@ Non-separability of a hybrid (section 5) holds only if verifiers do both of thes
 skips either can pass every vector that happens not to test it and still accept a stripped half, so
 they are requirements, not implementation detail:
 
-1. **Require a signature from every key in the list.** The list is the key set the verifier holds
-   for that role (the object's own `issuer.keys` or `agent.keys`, the pinned payee, enforcer or
+1. **A verifier MUST require a signature from every key in the list.** The list is the key set the
+   verifier holds for that role (the object's own `issuer.keys` or `agent.keys`, the pinned payee, enforcer or
    authority keys). A key without a signature is `MissingSignature`, and a signature by a key not
-   in the list is `UnexpectedSigner`. Exactly one signature per key.
-2. **Compute the signer-set digest itself, from that key list.** The `kids` in `M` are derived from
-   the public keys the verifier holds, never taken from the signature entries, from the object, or
-   from a digest supplied alongside it. (The format carries no digest field, so there is nothing to
+   in the list is `UnexpectedSigner`. A verifier MUST accept exactly one signature per key.
+2. **A verifier MUST compute the signer-set digest itself, from that key list.** The `kids` in `M`
+   MUST be derived from the public keys the verifier holds. They MUST NOT be taken from the
+   signature entries, from the object, or from a digest supplied alongside it. (The format carries no digest field, so there is nothing to
    trust by mistake; a profile that adds one must not use it.)
 
 Stripping a classical signature then leaves a listed key unsigned (rule 1), and dropping that key
@@ -423,13 +428,14 @@ These come from building and attacking the two systems above, not from theory.
 
 ## 10. Next steps
 
-1. **Done (0.1.0):** [eltociear/pqam](https://github.com/eltociear/pqam), a JavaScript library with
+1. **Done (library 0.2.0, draft 0.2; first released as 0.1.0):** [eltociear/pqam](https://github.com/eltociear/pqam), a JavaScript library with
    TypeScript types. It canonicalises, signs and verifies `pqam/0.1` objects (ML-DSA-44/65/87,
    Ed25519, ES256K) and evaluates payments. Its conformance vectors are 28 verify cases (stripping
    included), 26 policy cases, 10 admission cases (section 5.1), 10 dating cases (section 5.2) and
-   13 delegation-chain cases (section 4.3), reproduced byte for byte from seeds. QoreChain's `@qorechain/sdk` verifies its
+   13 delegation-chain cases (section 4.3), reproduced byte for byte from seeds. The 10 dating and 13 chain cases are new in draft 0.2. The
+   vectors file is strict JSON. QoreChain's `@qorechain/sdk` verifies its
    ML-DSA-87 signatures.
-2. **Done (0.1.0), compile step only:** the adapters turn a mandate into Leash ID's `PolicyMsg` or
+2. **Done (since 0.1.0), compile step only:** the adapters turn a mandate into Leash ID's `PolicyMsg` or
    InvoiceDesk limits plus the agent's spending rule, and refuse what the target can't enforce.
    **Done locally:** `examples/two-chains` installs both on private nodes, a single ME Hub node
    (Leash ID v0.4.0 canonical wasm) and anvil (InvoiceDeskV3). The issuer and agent keys are the same

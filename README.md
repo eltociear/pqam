@@ -81,13 +81,24 @@ revokes. That README also lists what a local run does not show.
   [@noble/curves](https://github.com/paulmillr/noble-curves). pqam adds no cryptography of its own.
 
 ```
-npm test          # 138 tests: vectors, JCS, objects, adapters, QoreChain interop, two-chain evidence, AP2 interop
+npm test          # 139 tests: vectors, JCS, objects, adapters, QoreChain interop, two-chain evidence, AP2 interop
 npm run vectors   # rebuild vectors/pqam-0.1.json (must not change)
 ```
 
 ## Credits
 
 - [holistis](https://github.com/holistis) ([pq-receipt-vectors](https://github.com/holistis/pq-receipt-vectors)) mapped its receipt vectors onto pqam and found two bugs: non-canonical base64url signature texts were accepted, and a lone surrogate in a free-text field made the verify functions throw. Both were fixed in 8baf560 (2026-12-04).
+- Venkata Karunakar Uppalapati (author of draft-uppalapati-wimse-pq-agent-identity) reviewed draft
+  0.1 against PQ-R1 to PQ-R7. The review landed in SPEC.md section 4.0 (the two verifier MUSTs that
+  make non-separability hold, and the framing as a key-usage property), section 4.3 (binding each
+  delegation hop to its parent), section 5 (the stated migration order and the agent key as consent
+  evidence), section 5.1 (working T backwards from the dispute window) and section 5.2 (dating
+  evidence by its earliest valid anchor). Running the 0.1 vectors against an independent Rust ML-DSA
+  stack, the review also found that the vectors file was not strict JSON (a lone surrogate escape), fixed in
+  draft 0.2.
+
+Naming a contributor records where their contribution landed. It does not imply that they endorse
+this document.
 
 ## License
 

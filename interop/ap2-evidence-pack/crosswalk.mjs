@@ -10,10 +10,11 @@
 //   node interop/ap2-evidence-pack/crosswalk.mjs   -> crosswalk.json, CROSSWALK.md (beside this file)
 import { readFileSync, writeFileSync } from "node:fs";
 import * as P from "../../src/index.mjs";
+import { objectOf } from "../../scripts/vectors.mjs";
 
 const V = JSON.parse(readFileSync(new URL("../../vectors/pqam-0.1.json", import.meta.url), "utf8"));
 const keysOf = (names) => names.map((n) => ({ alg: V.keys[n].alg, pub: V.keys[n].pub }));
-const verifyOf = (t) => (t.kind === "mandate" ? P.verifyMandate(t.object) : t.kind === "issued" ? P.verifyIssued(t.object, V.objects[t.mandate].object) : P.verifyBy(t.object, keysOf(t.keys)));
+const verifyOf = (t) => (t.kind === "mandate" ? P.verifyMandate(objectOf(t)) : t.kind === "issued" ? P.verifyIssued(objectOf(t), V.objects[t.mandate].object) : P.verifyBy(objectOf(t), keysOf(t.keys)));
 
 // Pack reading per verify vector, by name. `today` = the AP2-shaped analogue in a 1.10.0 pack;
 // `proposed` = with an issuer PQ issuance signature as a peer of the mandate (record layer, as agreed on #338).
